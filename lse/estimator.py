@@ -1,19 +1,16 @@
 """Linear PMU-based WLS state estimation in rectangular coordinates."""
 import numpy as np
-
-def _branch_y(branches, k):
-    f, t, r, x, b = branches[k]
-    y = 1/(r+1j*x)
-    return f, t, y, 1j*b/2
+from .network import split
 
 def build_model(n, branches, v_buses, i_branches):
-    """Complex H for z = H V. Rows: PMU voltages at v_buses, from-end currents on i_branches."""
+    """Complex H for z = H V. Rows: PMU voltages at v_buses, from-end currents on i_branches (tap-aware)."""
     rows = []
     for b in v_buses:
         r = np.zeros(n, complex); r[b] = 1; rows.append(r)
     for k in i_branches:
-        f, t, y, ysh = _branch_y(branches, k)
-        r = np.zeros(n, complex); r[f] = y+ysh; r[t] = -y; rows.append(r)
+        f, t, rr, x, bb, a = split(branches[k])
+        y = 1/(rr+1j*x); ysh = 1j*bb/2
+        r = np.zeros(n, complex); r[f] = (y+ysh)/a**2; r[t] = -y/a; rows.append(r)
     return np.array(rows)
 
 def to_real(Hc):
