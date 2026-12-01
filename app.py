@@ -95,6 +95,16 @@ code{background:#eef0f4;padding:1px 5px;border-radius:4px;font-size:.82rem}
 <div id="net"></div>
 <div class="legend"><span class="dot" style="background:#9aa0a6"></span>generator<span class="dot" style="background:#2e9e6b"></span>low L<span class="dot" style="background:#e5484d"></span>high L<span class="dot" style="background:#fff;border:2px solid #2f6fed"></span>PMU bus</div>
 <div class="live" id="l0"></div></div>
+<div class="card" style="grid-column:1/-1"><div class="hd"><h2>Single-line diagram: busbars (IEEE 14-bus)</h2><button class="info" onclick="tog('h6')">ⓘ Explain</button></div>
+<div class="help" id="h6">
+<p><b>What it is:</b> a simplified single-line diagram. Each thick horizontal bar is a <b>busbar</b>, the node where lines, transformers, generators and loads connect. Lines attach to the bar at the point nearest their other end, so you can see which bus feeds which.</p>
+<p><b>Symbols:</b> <b>G</b> is a generator, <b>C</b> a synchronous condenser (supplies reactive power to hold voltage, no active power). Arrows are loads. Two overlapping circles on a line mark a transformer with a tap (branches 4-7, 4-9 and 5-6). The capacitor symbol on bus 9 is its shunt.</p>
+<p><b>Colours:</b> generator and condenser busbars are dark grey. Load busbars shade from green to red with their L-index (relative scale). A blue halo means a PMU measures the voltage at that bus. A red branch carries the injected bad measurement; amber branches carry measurements the estimator removed.</p>
+<p><b>Hover:</b> point at a bus to see its true and estimated voltage, L-index and PMU status. The layout is schematic, not to scale. This view is only available for the IEEE 14-bus system.</p>
+</div>
+<div id="sld"></div>
+<div class="legend"><span class="dot" style="background:#5b6475"></span>generator / condenser bus<span class="dot" style="background:#2e9e6b"></span>low L<span class="dot" style="background:#e5484d"></span>high L<span class="dot" style="background:#fff;border:2px solid #2f6fed"></span>PMU halo<span class="dot" style="background:#e5484d"></span>injected branch<span class="dot" style="background:#d98e04"></span>removed branch</div>
+<div class="live" id="l6"></div></div>
 <div class="card"><div class="hd"><h2>Bus voltage magnitude</h2><button class="info" onclick="tog('h1')">ⓘ Explain</button></div>
 <div class="help" id="h1">
 <p><b>What it shows:</b> the voltage magnitude at each bus in per unit (p.u., relative to the base voltage).</p>
@@ -206,6 +216,7 @@ function render(d){
   {label:"-3 sigma",data:lo,borderColor:"#d98e04",borderDash:[4,4],pointRadius:0,tension:0}]},
   options:{scales:{x:{title:{display:true,text:"Load bus"}},y:{title:{display:true,text:"L"}}}}});
  drawNet(d);
+ drawSLD(d);
  live(d,nr,inj,li,lb,sd);
 }
 function live(d,nr,inj,li,lb,sd){
@@ -240,6 +251,52 @@ function drawNet(d){
   s+='<text x="'+pos[i][0]+'" y="'+(pos[i][1]+3.5)+'" text-anchor="middle" fill="#fff" style="fill:#fff;font-weight:600">'+(i+1)+'</text>';
  }
  $("net").innerHTML=s+'</svg>';
+}
+const SPOS={0:[130,50],1:[400,50],2:[700,50],3:[540,150],4:[130,150],5:[130,290],6:[470,260],7:[330,260],8:[680,260],9:[500,390],10:[300,390],11:[130,500],12:[330,500],13:[700,500]};
+const SLOAD={1:25,2:25,3:25,4:25,5:25,8:-25,9:25,10:-25,11:25,12:0,13:25};
+const SGEN={0:["G",-22,-1],1:["G",-22,-1],2:["C",-22,-1],7:["C",-22,-1],5:["C",-70,0]};
+function measInfo(d,idx){const m=d.labels.length/2,nv=d.pmu_buses.length,j=idx%m;return j<nv?{t:"v",bus:d.pmu_buses[j]}:{t:"i",br:j-nv};}
+function drawSLD(d){
+ const el=$("sld");
+ if(d.case!=="ieee14"||d.n_bus!==14){el.innerHTML='<p style="font-size:.85rem;color:#64708a">The busbar diagram is available for the IEEE 14-bus system only. Select it in the controls.</p>';$("l6").textContent="";return;}
+ const BW=76,L={};d.l_index.buses.forEach((b,i)=>L[b]=d.l_index.true[i]);
+ const lmax=Math.max(0.2,...d.l_index.true);
+ const inj=d.injected_index!==undefined?measInfo(d,d.injected_index):null;
+ const rem=d.lnr_removed.map(i=>measInfo(d,i));
+ const remBr=new Set(rem.filter(x=>x.t==="i").map(x=>x.br)), remBus=new Set(rem.filter(x=>x.t==="v").map(x=>x.bus));
+ const ends=(a,b)=>{const pa=SPOS[a],pb=SPOS[b];const cl=(x,c)=>Math.max(c-BW/2,Math.min(c+BW/2,x));return [[cl(pb[0],pa[0]),pa[1]],[cl(pa[0],pb[0]),pb[1]]];};
+ let s='<svg viewBox="0 -45 860 610" width="100%" style="max-height:640px">';
+ d.branches.forEach((b,k)=>{
+  const e=ends(b[0],b[1]);let col="#8a93a6",w=2;
+  let dash="";
+  if(inj&&inj.t==="i"&&inj.br===k){col="#e5484d";w=4;if(remBr.has(k))dash=' stroke-dasharray="7 4"';}
+  else if(remBr.has(k)){col="#d98e04";w=3.5;}
+  s+='<line x1="'+e[0][0]+'" y1="'+e[0][1]+'" x2="'+e[1][0]+'" y2="'+e[1][1]+'" stroke="'+col+'" stroke-width="'+w+'"'+dash+'><title>Branch '+(b[0]+1)+'-'+(b[1]+1)+'</title></line>';
+  if(k===7||k===8||k===9){const mx=(e[0][0]+e[1][0])/2,my=(e[0][1]+e[1][1])/2,dx=e[1][0]-e[0][0],dy=e[1][1]-e[0][1],ln=Math.hypot(dx,dy)||1,ux=dx/ln*5,uy=dy/ln*5;
+   s+='<circle cx="'+(mx-ux)+'" cy="'+(my-uy)+'" r="8" fill="#fff" stroke="#1d2433" stroke-width="1.5"/><circle cx="'+(mx+ux)+'" cy="'+(my+uy)+'" r="8" fill="none" stroke="#1d2433" stroke-width="1.5"/>';}
+ });
+ const v=d.voltages;
+ for(let i=0;i<14;i++){
+  const p=SPOS[i],x=p[0],y=p[1],isG=d.gen_buses.includes(i),pmu=d.pmu_buses.includes(i);
+  let fill="#5b6475";
+  if(!isG){const t=Math.min(1,L[i]/lmax);fill="rgb("+Math.round(46+t*183)+","+Math.round(158-t*86)+","+Math.round(107-t*30)+")";}
+  let halo="#2f6fed";if(inj&&inj.t==="v"&&inj.bus===i)halo="#e5484d";else if(remBus.has(i))halo="#d98e04";
+  if(pmu)s+='<rect x="'+(x-BW/2-5)+'" y="'+(y-9)+'" width="'+(BW+10)+'" height="18" rx="6" fill="none" stroke="'+halo+'" stroke-width="2.5"/>';
+  const tip="Bus "+(i+1)+(isG?" (generator/condenser)":" (load)")+"&#10;|V| true "+v.true_mag[i]+" est "+v.raw_mag[i]+" p.u.&#10;angle true "+v.true_ang[i]+" est "+v.raw_ang[i]+" deg"+(isG?"":"&#10;L-index "+L[i].toFixed(3))+"&#10;PMU: "+(pmu?"yes":"no");
+  s+='<g><title>'+tip+'</title><rect x="'+(x-BW/2)+'" y="'+(y-4)+'" width="'+BW+'" height="8" rx="2" fill="'+fill+'"/></g>';
+  s+='<text x="'+(x+BW/2-2)+'" y="'+(y-10)+'" text-anchor="end" style="font-size:11px;font-weight:700">'+(i+1)+'</text>';
+  if(SGEN[i]){const g=SGEN[i];
+   if(g[2]<0){const gx=x+g[1];s+='<line x1="'+gx+'" y1="'+(y-4)+'" x2="'+gx+'" y2="'+(y-20)+'" stroke="#1d2433" stroke-width="1.5"/><circle cx="'+gx+'" cy="'+(y-30)+'" r="10" fill="#fff" stroke="#1d2433" stroke-width="1.5"/><text x="'+gx+'" y="'+(y-26)+'" text-anchor="middle" style="font-size:11px;font-weight:700">'+g[0]+'</text>';}
+   else{const gx=x-BW/2;s+='<line x1="'+gx+'" y1="'+y+'" x2="'+(gx-14)+'" y2="'+y+'" stroke="#1d2433" stroke-width="1.5"/><circle cx="'+(gx-24)+'" cy="'+y+'" r="10" fill="#fff" stroke="#1d2433" stroke-width="1.5"/><text x="'+(gx-24)+'" y="'+(y+4)+'" text-anchor="middle" style="font-size:11px;font-weight:700">'+g[0]+'</text>';}
+  }
+  if(SLOAD[i]!==undefined){const lx=x+SLOAD[i];s+='<line x1="'+lx+'" y1="'+(y+4)+'" x2="'+lx+'" y2="'+(y+20)+'" stroke="#1d2433" stroke-width="1.5"/><polygon points="'+(lx-5)+','+(y+18)+' '+(lx+5)+','+(y+18)+' '+lx+','+(y+27)+'" fill="#1d2433"/>';}
+  if(i===8){s+='<line x1="'+x+'" y1="'+(y-4)+'" x2="'+x+'" y2="'+(y-14)+'" stroke="#1d2433" stroke-width="1.5"/><line x1="'+(x-8)+'" y1="'+(y-14)+'" x2="'+(x+8)+'" y2="'+(y-14)+'" stroke="#1d2433" stroke-width="2"/><line x1="'+(x-8)+'" y1="'+(y-19)+'" x2="'+(x+8)+'" y2="'+(y-19)+'" stroke="#1d2433" stroke-width="2"/><line x1="'+x+'" y1="'+(y-19)+'" x2="'+x+'" y2="'+(y-26)+'" stroke="#1d2433" stroke-width="1.5"/><line x1="'+(x-6)+'" y1="'+(y-26)+'" x2="'+(x+6)+'" y2="'+(y-26)+'" stroke="#1d2433" stroke-width="1.5"/>';}
+ }
+ el.innerHTML=s+'</svg>';
+ let t="This run: PMU buses "+d.pmu_buses.map(x=>x+1).join(", ")+".";
+ if(inj)t+=inj.t==="i"?" Injected error is on branch "+(d.branches[inj.br][0]+1)+"-"+(d.branches[inj.br][1]+1)+" (red).":" Injected error is on the PMU at bus "+(inj.bus+1)+" (red halo).";
+ if(rem.length)t+=" Removed: "+rem.map(x=>x.t==="i"?"branch "+(d.branches[x.br][0]+1)+"-"+(d.branches[x.br][1]+1):"PMU bus "+(x.bus+1)).join(", ")+" (amber, or red dashed if it is the injected one).";
+ $("l6").textContent=t;
 }
 go();
 </script></body></html>"""
